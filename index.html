@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.4.0/dist/axios.min.js"></script>
+</head>
+<body>
+    <div class="container-fluid">
+
+        <h1 class="row">Login</h1>
+
+        <nav>
+            <button id="dashboardBtn" type="button" style="display:none">Dashboard</button>
+            <button id="settingsBtn" type="button" style="display:none">Settings</button>
+        </nav>
+
+        <main id="app">
+            <div class="row">
+                <label for="username">Username</label>
+                <input type="text" name ="username" id="username">
+            </div>
+
+            <div class="row">
+                <label for="password">Password</label>
+                <input type="password" name ="password" id="password">
+            </div>
+
+            <div>
+                <button id="submitBtn" type="button">Submit</button>
+            </div>
+        </main>
+
+        <section id="dashboardSection" style="display:none">
+            <h2>Dashboard</h2>
+            <div id="dashboardContent"></div>
+        </section>
+
+        <section id="settingsSection" style="display:none">
+            <h2>Settings</h2>
+            <div id="settingsContent"></div>
+        </section>
+    </div>
+
+    <script>
+        function login() {
+            const data = {
+                username: document.getElementById('username').value,
+                password: document.getElementById('password').value
+            };
+            console.log('Sending login data', data);
+            axios.post('/api/login', data)
+                .then(response => {
+                    console.log('Login successful:', response.data);
+                    if (response.data && response.data.token) {
+                        // store token
+                        localStorage.setItem('jwt', response.data.token);
+                        // show dashboard/settings buttons
+                        showAuthenticatedUI();
+                        // navigate to dashboard
+                        navigateTo('/dashboard');
+                        fetchDashboard();
+                    }
+                })
+                .catch(error => {
+                    console.error('Error during login:', error);
+                });
+        }
+
+        // Helpers
+        function showAuthenticatedUI() {
+            document.getElementById('dashboardBtn').style.display = 'inline-block';
+            document.getElementById('settingsBtn').style.display = 'inline-block';
+            document.getElementById('app').style.display = 'none';
+        }
+
+        function navigateTo(url) {
+            history.pushState({}, '', url);
+            // simple route handling
+            if (url === '/dashboard') {
+                document.getElementById('dashboardSection').style.display = 'block';
+                document.getElementById('settingsSection').style.display = 'none';
+            } else if (url === '/settings') {
+                document.getElementById('dashboardSection').style.display = 'none';
+                document.getElementById('settingsSection').style.display = 'block';
+            } else {
+                document.getElementById('dashboardSection').style.display = 'none';
+                document.getElementById('settingsSection').style.display = 'none';
+                document.getElementById('app').style.display = 'block';
+            }
+        }
+
+        function handleAuthError() {
+            // token likely expired — clear and reload root
+            localStorage.removeItem('jwt');
+            window.location = '/';
+        }
+
+        async function fetchDashboard() {
+            const token = localStorage.getItem('jwt');
+            if (!token) return handleAuthError();
+            try {
+                const res = await axios.get('/api/dashboard', { headers: { Authorization: `Bearer ${token}` } });
+                document.getElementById('dashboardContent').textContent = res.data.data;
+            } catch (err) {
+                if (err.response && err.response.status === 401) handleAuthError();
+                else console.error(err);
+            }
+        }
+
+        async function fetchSettings() {
+            const token = localStorage.getItem('jwt');
+            if (!token) return handleAuthError();
+            try {
+                const res = await axios.get('/api/settings', { headers: { Authorization: `Bearer ${token}` } });
+                document.getElementById('settingsContent').textContent = res.data.data;
+            } catch (err) {
+                if (err.response && err.response.status === 401) handleAuthError();
+                else console.error(err);
+            }
+        }
+
+        // Attach to button after DOM load
+        document.addEventListener('DOMContentLoaded', () => {
+            const btn = document.getElementById('submitBtn');
+            if (btn) btn.addEventListener('click', login);
+
+            document.getElementById('dashboardBtn').addEventListener('click', () => {
+                navigateTo('/dashboard');
+                fetchDashboard();
+            });
+
+            document.getElementById('settingsBtn').addEventListener('click', () => {
+                navigateTo('/settings');
+                fetchSettings();
+            });
+
+            // If a token exists, show authenticated UI
+            if (localStorage.getItem('jwt')) {
+                showAuthenticatedUI();
+                // If user navigates directly to /settings or /dashboard, fetch
+                if (location.pathname === '/dashboard') fetchDashboard();
+                if (location.pathname === '/settings') fetchSettings();
+            }
+        });
+    </script>
+    
+</body>
+</html>
